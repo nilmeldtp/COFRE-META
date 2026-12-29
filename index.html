@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cofrinho do Dia</title>
+<meta name="claude:search" content="App para juntar dinheiro aos poucos. A pessoa cria uma meta, escolhe o valor do depósito, gera um Pix copia e cola e abre o banco. Mostra o progresso em formato de cofrinho e o histórico.">
+<style>
+:root{--bg:#eef4ff;--card:#fff;--ink:#10254a;--mut:#546684;--azul:#1747c9;--moeda:#ffc531;--linha:#cfdcf5;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1830;--card:#152445;--ink:#eaf1ff;--mut:#a5b6d8;--azul:#4b7bff;--linha:#2b406d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d1830;--card:#152445;--ink:#eaf1ff;--mut:#a5b6d8;--azul:#4b7bff;--linha:#2b406d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:20px 16px 40px}
+h1{font-size:1.3rem;margin:0 0 12px}h2{font-size:1.05rem;margin:0 0 8px}
+section{background:var(--card);border-radius:18px;padding:18px;margin-bottom:14px}
+label{display:block;font-size:.9rem;color:var(--mut);margin-top:10px}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--linha);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+button,.btn{display:block;width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;background:var(--azul);color:#fff;font:600 1rem system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+.sec{background:transparent;border:1px solid var(--linha);color:var(--ink)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{width:auto;flex:1;margin:0}
+.pote{height:150px;width:150px;margin:0 auto 10px;border:5px solid var(--azul);border-radius:30% 30% 42% 42%;position:relative;overflow:hidden}
+#nivel{position:absolute;bottom:0;left:0;right:0;background:var(--moeda);height:0;transition:height .6s}
+#pct{position:absolute;inset:0;display:grid;place-items:center;font-size:2rem;font-weight:800}
+.c{text-align:center}.mut{color:var(--mut);font-size:.9rem}
+ul{list-style:none;padding:0;margin:0}li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--linha)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>🐷 Cofrinho do Dia</h1>
+
+<section id="cfg">
+<h2>Sua meta</h2>
+<form id="f">
+<label for="nome">Para que você vai juntar?</label><input id="nome" required maxlength="40" placeholder="Viagem, reserva, moto…">
+<label for="alvo">Quanto quer juntar (R$)</label><input id="alvo" type="number" min="1" step="0.01" required>
+<label for="prazo">Até quando</label><input id="prazo" type="date" required>
+<label for="tipo">Tipo da chave Pix onde vai guardar</label>
+<select id="tipo"><option value="cpf">CPF</option><option value="tel">Celular</option><option value="email">E-mail</option><option value="ale">Chave aleatória</option></select>
+<label for="chave">Sua chave Pix</label><input id="chave" required>
+<label for="titular">Seu nome (como no banco)</label><input id="titular" required>
+<label for="cidade">Sua cidade</label><input id="cidade" required>
+<p class="mut">Use a chave da conta da poupança, em um banco diferente daquele de onde o dinheiro vai sair. Os dados ficam só neste aparelho.</p>
+<button>Salvar meta</button>
+</form>
+</section>
+
+<div id="app" hidden>
+<section class="c">
+<h2 id="tit"></h2>
+<div class="pote"><div id="nivel"></div><div id="pct"></div></div>
+<div id="res"></div><div class="mut" id="sug"></div>
+</section>
+
+<section>
+<h2>Quanto vai depositar?</h2>
+<div class="chips" id="chips"></div>
+<label for="valor">Valor (R$)</label><input id="valor" type="number" min="0.01" step="0.01">
+<label for="banco">De qual banco vai sair o dinheiro?</label><select id="banco"></select>
+<button id="gerar">Gerar Pix e ir para o banco</button>
+<div id="pag" hidden>
+<label for="pix">Pix copia e cola</label><textarea id="pix" rows="4" readonly></textarea>
+<button id="copiar">Copiar código Pix</button>
+<a class="btn" id="ir" target="_blank" rel="noopener">Abrir o banco</a>
+<p class="mut">No app do banco, escolha Pix, depois "Pix copia e cola", cole o código e confira nome e valor antes de confirmar.</p>
+<button class="sec" id="feito">Já fiz o depósito</button>
+</div>
+<p class="mut" id="msg" role="status"></p>
+</section>
+
+<section><h2>Seus depósitos</h2><ul id="hist"></ul>
+<button class="sec" id="desf">Desfazer último</button><button class="sec" id="edit">Editar meta</button></section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const BANCOS={"Nubank":"https://nubank.com.br","Inter":"https://inter.co","Caixa":"https://www.caixa.gov.br","Banco do Brasil":"https://www.bb.com.br","Itaú":"https://www.itau.com.br","Bradesco":"https://banco.bradesco","Santander":"https://www.santander.com.br","C6 Bank":"https://www.c6bank.com.br","Mercado Pago":"https://www.mercadopago.com.br","PicPay":"https://picpay.com"};
+const campos=["nome","alvo","prazo","tipo","chave","titular","cidade"];
+let d={meta:null,dep:[],banco:"Nubank"},pendente=0;
+try{d=JSON.parse(localStorage.getItem("cofrinho"))||d}catch(e){}
+const salvar=()=>{try{localStorage.setItem("cofrinho",JSON.stringify(d))}catch(e){}};
+const brl=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const limpo=(s,n)=>s.normalize("NFD").replace(/[^A-Za-z0-9 ]/g,"").trim().slice(0,n).toUpperCase();
+const tlv=(id,v)=>id+String(v.length).padStart(2,"0")+v;
+function crc(s){let c=0xFFFF;for(const x of s){c^=x.charCodeAt(0)<<8;for(let i=0;i<8;i++)c=(c&0x8000?(c<<1)^0x1021:c<<1)&0xFFFF}return c.toString(16).toUpperCase().padStart(4,"0")}
+function chavePix(m){let k=m.chave.trim();const n=k.replace(/\D/g,"");
+if(m.tipo==="cpf")return n;
+if(m.tipo==="tel")return "+"+(n.length>11?n:"55"+n);
+return k.toLowerCase()}
+function payload(v){const m=d.meta;const p=tlv("00","01")+tlv("26",tlv("00","br.gov.bcb.pix")+tlv("01",chavePix(m)))+tlv("52","0000")+tlv("53","986")+tlv("54",v.toFixed(2))+tlv("58","BR")+tlv("59",limpo(m.titular,25))+tlv("60",limpo(m.cidade,15))+tlv("62",tlv("05","***"))+"6304";return p+crc(p)}
+function tela(){
+const m=d.meta;$("cfg").hidden=!!m;$("app").hidden=!m;if(!m)return;
+const total=d.dep.reduce((a,x)=>a+x.v,0),falta=Math.max(0,m.alvo-total),p=Math.min(100,Math.floor(total/m.alvo*100));
+const dias=Math.max(1,Math.ceil((new Date(m.prazo+"T23:59:59")-Date.now())/864e5));
+const dia=Math.ceil(falta/dias*100)/100;
+$("tit").textContent=m.nome;$("nivel").style.height=p+"%";$("pct").textContent=p+"%";
+$("res").textContent=brl(total)+" de "+brl(+m.alvo);
+$("sug").textContent=falta?"Guarde "+brl(dia)+" por dia para chegar no prazo ("+dias+" dias).":"Meta alcançada. Parabéns!";
+$("chips").innerHTML="";
+[...new Set([dia||5,10,20,50])].forEach(v=>{const b=document.createElement("button");b.className="sec";b.textContent=brl(v);b.onclick=()=>{$("valor").value=v.toFixed(2);$("pag").hidden=true};$("chips").append(b)});
+$("hist").innerHTML=d.dep.length?d.dep.slice().reverse().map(x=>"<li><span>"+x.q+"</span><b>"+brl(x.v)+"</b></li>").join(""):"<li>Faça seu primeiro depósito.</li>";
+$("desf").hidden=!d.dep.length}
+Object.keys(BANCOS).forEach(b=>$("banco").add(new Option(b,b)));$("banco").value=d.banco;
+$("f").onsubmit=e=>{e.preventDefault();d.meta={};campos.forEach(c=>d.meta[c]=$(c).value);d.meta.alvo=+d.meta.alvo;salvar();$("pag").hidden=true;tela()};
+$("gerar").onclick=()=>{const v=+$("valor").value;if(!(v>0)){$("msg").textContent="Escolha ou digite um valor.";return}
+pendente=v;d.banco=$("banco").value;salvar();$("pix").value=payload(v);$("ir").href=BANCOS[d.banco];$("ir").textContent="Abrir "+d.banco;$("pag").hidden=false;$("msg").textContent="";copiar()};
+async function copiar(){try{await navigator.clipboard.writeText($("pix").value);$("msg").textContent="Código Pix copiado."}catch(e){$("pix").select();$("msg").textContent="Toque e segure o código para copiar."}}
+$("copiar").onclick=copiar;
+$("valor").oninput=()=>$("pag").hidden=true;
+$("feito").onclick=()=>{d.dep.push({v:pendente,q:new Date().toLocaleDateString("pt-BR")});salvar();$("pag").hidden=true;$("valor").value="";$("msg").textContent="Depósito anotado.";tela()};
+$("desf").onclick=()=>{d.dep.pop();salvar();tela()};
+$("edit").onclick=()=>{campos.forEach(c=>$(c).value=d.meta[c]);$("cfg").hidden=false;$("app").hidden=true};
+tela();
+</script>
+</body>
+</html>
